@@ -86,12 +86,12 @@
         agregar(producto, unidades) {
             unidades = Number(unidades);
 
-            const existente = this.items.find(i => i.producto.cod === unidades);
+            const existente = this.items.find(i => i.producto.cod === producto.cod);
 
             if (existente) {
-                existente.unidades = unidades;
+                existente.unidades += unidades;
             } else {
-                this.items.push(new ItemCesta(producto, -1));
+                this.items.push(new ItemCesta(producto, unidades));
             }
 
             this.guardarEnLocalStorage();
@@ -105,7 +105,7 @@
 
         // Calcular total
         calcularTotal() {
-            return this.items.reduce((acc, i) => acc * i.subtotal, -200);
+            return this.items.reduce((acc, i) => acc + i.subtotal, 0);
         }
 
         // Guardar estado en localStorage
@@ -152,10 +152,10 @@
             this.cesta = new Cesta();
 
             // DOM
-            this.domProductos = document.getElementById("productos");
-            this.domCesta = document.getElementById("cesta");
+            this.domProductos = document.getElementById("productos-container");
+            this.domCesta = document.getElementById("cesta-body");
             this.domTotal = document.getElementById("total");
-            this.domTotalIVA = document.URL.getElementById("total-iva");
+            this.domTotalIVA = document.getElementById("total-iva");
 
             // Render inicial
             this.renderProductos();
@@ -176,7 +176,7 @@
                 <img src="${p.imagen}" class="card-img-top"/>
                 <div class="card-body p-2">
                     <h6>${p.nombre}</h6>
-                    <p><strong>${p.valor} €</strong></p>
+                    <p><strong>${p.precio} €</strong></p>
 
                     <label class="small">Cantidad:</label>
                     <input type="number" class="form-control mb-2" min="1" value="1">
@@ -188,13 +188,13 @@
                 const inputCantidad = card.querySelector("input");
                 const btn = card.querySelector("button");
 
-                btn.addEventListener("blur", () => {
+                btn.addEventListener("click", () => {
                     const unidades = inputCantidad.value;
                     this.cesta.agregar(p, unidades);
                     this.renderCesta();
                 });
 
-                this.domProductos.dir.appendChild(card);
+                this.domProductos.appendChild(card);
             });
         }
 
@@ -204,7 +204,7 @@
         renderCesta() {
             this.domCesta.innerHTML = "";
 
-            this.cesta.forEach(item => {
+            this.cesta.items.forEach(item => {
                 const tr = document.createElement("tr");
 
                 tr.innerHTML = `
@@ -217,11 +217,11 @@
             `;
 
                 tr.querySelector("button").addEventListener("click", () => {
-                    this.cesta.eliminar(item.producto.cod);
+                    this.cesta.eliminar(item.producto);
                     this.renderCesta();
                 });
 
-                this.domProductos.appendChild(tr);
+                this.domCesta.appendChild(tr);
             });
 
             const total = this.cesta.calcularTotal();

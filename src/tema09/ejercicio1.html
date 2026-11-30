@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Álbumes de fotos - Versión 1 (en memoria)</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+        #fotos { display: flex; gap: 1rem; margin: 1rem 0; min-height: 220px; }
+        figure { margin: 0; width: 150px; text-align: center; }
+        figure img { width: 150px; height: 150px; display: block; background: #ddd; }
+        figcaption { font-size: .8rem; margin-top: .3rem; }
+        nav { display: flex; align-items: center; gap: 1rem; }
+        button:disabled { opacity: .4; cursor: not-allowed; }
+        #estado { color: #b00; }
+    </style>
+</head>
+<body>
+<h1>Álbumes de fotos</h1>
+<h2>Versión 1: una sola llamada, trabajando en memoria</h2>
+
+<label for="albumes">Álbum:</label>
+<select id="albumes" disabled></select>
+
+<div id="fotos"></div>
+
+<nav>
+    <button id="anterior" disabled>&laquo; 3 anteriores</button>
+    <span id="pagina"></span>
+    <button id="siguiente" disabled>3 siguientes &raquo;</button>
+</nav>
+<p id="estado"></p>
+
+<script>
+    (function () {
+
+        /* ==================== DATOS Y ELEMENTOS ==================== */
+
+        const URL_FOTOS = "https://jsonplaceholder.typicode.com/photos";
+        const POR_PAGINA = 3;
+
+        const selectAlbumes = document.getElementById("albumes");
+        const contenedorFotos = document.getElementById("fotos");
+        const botonAnterior = document.getElementById("anterior");
+        const botonSiguiente = document.getElementById("siguiente");
+        const textoPagina = document.getElementById("pagina");
+        const textoEstado = document.getElementById("estado");
+
+        // La "memoria" de la app
+        let albumes = {};       // todas las fotos agrupadas por álbum
+        let albumActual = null; // álbum elegido
+        let paginaActual = 0;   // página que se está viendo
+
+
+        /* ==================== 1. PEDIR DATOS (AJAX) ==================== */
+
+        // Llama al servidor. Si va bien ejecuta alRecibir; si falla, alFallar.
+        function pedir(url, alRecibir, alFallar) {
+            const xhttp = new XMLHttpRequest();
+            xhttp.onreadystatechange = function () {
+                if (this.readyState == 4) {
+                    if (this.status == 200) {
+                        alRecibir(JSON.parse(this.responseText));
+                    } else {
+                        alFallar(this.status);
+                    }
+                }
+            };
+            xhttp.open("GET", url, true);
+            xhttp.send();
+        }
+
+
+        /* ==================== 2. PREPARAR LOS DATOS ==================== */
+
+        // Convierte la lista de 5000 fotos en { 1: [...], 2: [...], ... }
+        function agruparPorAlbum(fotos) {
+            const resultado = {};
+            fotos.forEach(function (foto) {
+                if (!resultado[foto.albumId]) resultado[foto.albumId] = [];
+                resultado[foto.albumId].push(foto);
+            });
+            return resultado;
+        }
+
+        // Crea una <option> y la mete en el desplegable
+        function agregarOpcion(numeroAlbum) {
+            const opcion = document.createElement("option");
+            opcion.value = numeroAlbum;
+            opcion.textContent = "Álbum " + numeroAlbum;
+            selectAlbumes.appendChild(opcion);
+        }
+
+        // Crea una opción por cada álbum
+        function rellenarDesplegable() {
+            Object.keys(albumes).forEach(agregarOpcion);
+        }
+
+
+        /* ==================== 3. CALCULAR QUÉ MOSTRAR ==================== */
+
+        function fotosDelAlbumActual() {
+            return albumes[albumActual];
+        }
+
+        function totalDePaginas() {
+            return Math.ceil(fotosDelAlbumActual().length / POR_PAGINA);
+        }
+
+        // Las 3 fotos de la página actual
+        function fotosDeLaPaginaActual() {
+            const inicio = paginaActual * POR_PAGINA;
+            return fotosDelAlbumActual().slice(inicio, inicio + POR_PAGINA);
+        }
+
+
+        /* ==================== 4. DIBUJAR ==================== */
+
+        // Crea el HTML de UNA foto (imagen + título) y lo devuelve
+        function crearFoto(foto) {
+            const figura = document.createElement("figure");
+
+            const img = document.createElement("img");
+            img.src = foto.thumbnailUrl;
+            img.alt = foto.title;
+            // Si la imagen no carga, pintamos el color que viene en la URL
+            img.onerror = function () {
+                img.style.background = "#" + foto.thumbnailUrl.split("/").pop();
+            };
+
+            const titulo = document.createElement("figcaption");
+            titulo.textContent = foto.title;
+
+            figura.appendChild(img);
+            figura.appendChild(titulo);
+            return figura;
+        }
+
+        // Borra lo que hubiera y dibuja las fotos recibidas
+        function dibujarFotos(fotos) {
+            contenedorFotos.innerHTML = "";
+            fotos.forEach(function (foto) {
+                contenedorFotos.appendChild(crearFoto(foto));
+            });
+        }
+
+        function actualizarTextoPagina() {
+            textoPagina.textContent = "Página " + (paginaActual + 1) + " de " + totalDePaginas();
+        }
+
+        // Navegación NO circular: bloquea los botones en los extremos
+        function actualizarBotones() {
+            botonAnterior.disabled = paginaActual === 0;
+            botonSiguiente.disabled = paginaActual === totalDePaginas() - 1;
+        }
+
+        // Junta las piezas anteriores: cada línea es un paso
+        function mostrarPagina() {
+            dibujarFotos(fotosDeLaPaginaActual());
+            actualizarTextoPagina();
+            actualizarBotones();
+        }
+
+
+        /* ==================== 5. REACCIONAR AL USUARIO ==================== */
+
+        function cambiarAlbum() {
+            albumActual = selectAlbumes.value;
+            paginaActual = 0;
+            mostrarPagina();
+        }
+
+        function paginaSiguiente() {
+            paginaActual++;
+            mostrarPagina();
+        }
+
+        function paginaAnterior() {
+            paginaActual--;
+            mostrarPagina();
+        }
+
+
+        /* ==================== 6. ARRANQUE ==================== */
+
+        // Se ejecuta cuando llegan las fotos del servidor
+        function recibirFotos(fotos) {
+            albumes = agruparPorAlbum(fotos);
+            rellenarDesplegable();
+            selectAlbumes.disabled = false;
+            textoEstado.textContent = "";
+            cambiarAlbum();
+        }
+
+        function mostrarError(codigo) {
+            textoEstado.textContent = "No se pudieron cargar las fotos (código " + codigo + ")";
+        }
+
+        function iniciar() {
+            selectAlbumes.addEventListener("change", cambiarAlbum);
+            botonAnterior.addEventListener("click", paginaAnterior);
+            botonSiguiente.addEventListener("click", paginaSiguiente);
+
+            textoEstado.textContent = "Cargando fotos...";
+            pedir(URL_FOTOS, recibirFotos, mostrarError);
+        }
+
+        iniciar();   // <- lo único que se ejecuta al abrir la página
+
+    })();
+</script>
+</body>
+</html>
